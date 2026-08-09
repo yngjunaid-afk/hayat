@@ -1,9 +1,9 @@
 import {
-  Audio,
-  AVPlaybackStatus,
-  InterruptionModeAndroid,
-  InterruptionModeIOS,
-} from "expo-av";
+  createAudioPlayer,
+  setAudioModeAsync,
+  AudioPlayer,
+  AudioStatus,
+} from "expo-audio";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 
@@ -69,7 +69,8 @@ const API_BASE_URLS = resolveStreamingApiBaseUrls();
 const API_BASE_URL = API_BASE_URLS[0] ?? "https://saavn.dev/api";
 const FALLBACK_STREAM_URL = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3";
 
-let sound: Audio.Sound | null = null;
+let sound: AudioPlayer | null = null;
+let soundSubscription: { remove: () => void } | null = null;
 let pendingPlayId = 0;
 
 const streamCache = new Map<string, string>();
@@ -105,21 +106,27 @@ function readFirstString(...values: unknown[]): string {
 }
 
 async function configureAudio() {
-  await Audio.setAudioModeAsync({
-    allowsRecordingIOS: false,
-    playsInSilentModeIOS: true,
-    staysActiveInBackground: true,
-    interruptionModeIOS: InterruptionModeIOS.DuckOthers,
-    interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
-    shouldDuckAndroid: true,
+  await setAudioModeAsync({
+    playsInSilentMode: true,
+    shouldPlayInBackground: true,
+    interruptionMode: "duckOthers",
   });
 }
 
 async function unloadCurrentSound() {
+  if (soundSubscription) {
+    try {
+      soundSubscription.remove();
+    } catch {
+      // ignore
+    }
+    soundSubscription = null;
+  }
+
   if (!sound) return;
 
   try {
-    await sound.unloadAsync();
+    sound.remove();
   } catch {
     // ignore
   }
@@ -243,22 +250,22 @@ async function resolveStreamUrl(track: SongItem): Promise<string> {
   return FALLBACK_STREAM_URL;
 }
 
-function handleStatusUpdate(status: AVPlaybackStatus) {
+function handleStatusUpdate(status: AudioStatus) {
   if (!status.isLoaded) {
     setState({
-      isLoading: false,
+      isLoading: true,
       isPlaying: false,
-      error: (status as any).error || "Playback error",
+      error: status.error || null,
     });
     return;
   }
 
   setState({
-    isPlaying: status.isPlaying,
-    positionMillis: status.positionMillis,
-    durationMillis: status.durationMillis ?? 0,
+    isPlaying: status.playing,
+    positionMillis: status.currentTime * 1000,
+    durationMillis: status.duration * 1000,
     isLoading: false,
-    error: null,
+    error: status.error || null,
   });
 
   if (status.didJustFinish) {
@@ -372,30 +379,34 @@ export async function playTrack(track: SongItem) {
       await configureAudio();
 
       const audioUrl = await resolveStreamUrl(track);
+
       if (playId !== pendingPlayId) return;
 
       await unloadCurrentSound();
+
       if (playId !== pendingPlayId) return;
 
-      const result = await Audio.Sound.createAsync(
+      const player = createAudioPlayer(
         { uri: audioUrl },
         {
-          shouldPlay: true,
-          progressUpdateIntervalMillis: 500,
-        },
+          updateInterval: 500,
+          preferredForwardBufferDuration: 10,
+        }
+      );
+
+      sound = player;
+
+      soundSubscription = player.addListener(
+        "playbackStatusUpdate",
         handleStatusUpdate
       );
 
       if (playId !== pendingPlayId) {
-        try {
-          await result.sound.unloadAsync();
-        } catch {
-          // ignore
-        }
+        await unloadCurrentSound();
         return;
       }
 
-      sound = result.sound;
+      player.play();
 
       setState({
         isLoading: false,
@@ -419,17 +430,14 @@ export async function playTrack(track: SongItem) {
 export async function togglePlayback() {
   return enqueue(async () => {
     if (!sound) {
-      if (state.track) {
-        await playTrack(state.track);
-      }
       return;
     }
 
     if (state.isPlaying) {
-      await sound.pauseAsync();
+      sound.pause();
       setState({ isPlaying: false });
     } else {
-      await sound.playAsync();
+      sound.play();
       setState({ isPlaying: true });
     }
   });
@@ -438,7 +446,7 @@ export async function togglePlayback() {
 export async function seekTo(positionMillis: number) {
   return enqueue(async () => {
     if (!sound) return;
-    await sound.setPositionAsync(positionMillis);
+    await sound.seekTo(positionMillis / 1000);
   });
 }
 

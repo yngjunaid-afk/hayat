@@ -26,7 +26,9 @@
     "plugins": [
       "expo-image",
       "expo-web-browser",
-      "expo-audio"
+      "expo-audio",
+      "expo-asset",
+      "expo-font"
     ],
     "extra": {
       "projectName": "Hayat",
