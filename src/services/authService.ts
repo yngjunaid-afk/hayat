@@ -3,6 +3,7 @@ import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
   signInWithPopup,
+  sendEmailVerification,
   signOut,
   updateProfile,
   User,
@@ -29,7 +30,11 @@ export interface UserProfile {
   createdAt?: any;
 }
 
-async function createUserDocument(user: User) {
+/**
+ * Creates the Firestore profile for a Firebase user
+ * if it doesn't already exist.
+ */
+export async function createUserDocument(user: User) {
   const userRef = doc(db, "users", user.uid);
 
   const existingUser = await getDoc(userRef);
@@ -52,6 +57,12 @@ async function createUserDocument(user: User) {
   await setDoc(userRef, profile);
 }
 
+/**
+ * Registers a new user using email and password.
+ *
+ * A verification email is automatically sent after
+ * the Firebase account is created.
+ */
 export const registerUser = async (
   email: string,
   password: string,
@@ -59,42 +70,96 @@ export const registerUser = async (
 ) => {
   const result = await createUserWithEmailAndPassword(
     auth,
-    email,
+    email.trim(),
     password
   );
 
+  const user = result.user;
+
   if (displayName.trim()) {
-    await updateProfile(result.user, {
-      displayName,
+    await updateProfile(user, {
+      displayName: displayName.trim(),
     });
   }
 
-  await createUserDocument(result.user);
+  await createUserDocument(user);
 
   if (displayName.trim()) {
-    await updateDoc(doc(db, "users", result.user.uid), {
-      displayName,
+    await updateDoc(doc(db, "users", user.uid), {
+      displayName: displayName.trim(),
     });
   }
 
-  return result.user;
+  // Send verification email.
+  await sendEmailVerification(user);
+
+  return user;
 };
 
+/**
+ * Sends another verification email to the
+ * currently authenticated user.
+ */
+export const sendVerificationEmail = async () => {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("No authenticated user.");
+  }
+
+  if (user.emailVerified) {
+    return;
+  }
+
+  await sendEmailVerification(user);
+};
+
+/**
+ * Logs in using email and password.
+ *
+ * Unverified email accounts are not allowed
+ * to enter the application.
+ */
 export const loginUser = async (
   email: string,
   password: string
 ) => {
   const result = await signInWithEmailAndPassword(
     auth,
-    email,
+    email.trim(),
     password
   );
 
-  await createUserDocument(result.user);
+  const user = result.user;
 
-  return result.user;
+  await user.reload();
+
+  if (!user.emailVerified) {
+    // Sign the user back out so an unverified account
+    // does not remain authenticated.
+    await signOut(auth);
+
+    const error: any = new Error(
+      "Please verify your email before logging in."
+    );
+
+    error.code = "auth/email-not-verified";
+
+    throw error;
+  }
+
+  await createUserDocument(user);
+
+  return user;
 };
 
+/**
+ * Google authentication.
+ *
+ * This currently uses Firebase's web popup flow.
+ * We will make this platform-aware for native
+ * iOS/Android authentication in the next step.
+ */
 export const googleLogin = async () => {
   const provider = new GoogleAuthProvider();
 
@@ -112,14 +177,23 @@ export const googleLogin = async () => {
   return result.user;
 };
 
+/**
+ * Logs the current user out.
+ */
 export const logoutUser = async () => {
   await signOut(auth);
 };
 
+/**
+ * Returns the currently authenticated Firebase user.
+ */
 export const getCurrentUser = () => {
   return auth.currentUser;
 };
 
+/**
+ * Updates the authenticated user's Firebase/Firestore profile.
+ */
 export const updateUserProfile = async (data: {
   displayName?: string;
   phone?: string;
@@ -134,23 +208,27 @@ export const updateUserProfile = async (data: {
 
   if (data.displayName !== undefined) {
     await updateProfile(user, {
-      displayName: data.displayName,
+      displayName: data.displayName.trim(),
     });
   }
 
-  const updateData: any = {};
+  const updateData: Record<string, any> = {};
 
-  if (data.displayName !== undefined)
-    updateData.displayName = data.displayName;
+  if (data.displayName !== undefined) {
+    updateData.displayName = data.displayName.trim();
+  }
 
-  if (data.phone !== undefined)
+  if (data.phone !== undefined) {
     updateData.phone = data.phone;
+  }
 
-  if (data.avatar !== undefined)
+  if (data.avatar !== undefined) {
     updateData.avatar = data.avatar;
+  }
 
-  if (data.bio !== undefined)
+  if (data.bio !== undefined) {
     updateData.bio = data.bio;
+  }
 
   if (Object.keys(updateData).length > 0) {
     await updateDoc(
@@ -160,10 +238,16 @@ export const updateUserProfile = async (data: {
   }
 };
 
+/**
+ * Ensures the authenticated user's Firestore
+ * profile exists.
+ */
 export const ensureUserDocument = async () => {
   const user = auth.currentUser;
 
-  if (!user) return;
+  if (!user) {
+    return;
+  }
 
   await createUserDocument(user);
 };
