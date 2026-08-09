@@ -5,7 +5,6 @@ import { Ionicons } from "@expo/vector-icons";
 import HomeScreen from "../screens/HomeScreen";
 import SearchScreen from "../screens/SearchScreen";
 import LibraryScreen from "../screens/LibraryScreen";
-import RoomsScreen from "../screens/RoomScreen";
 import MiniPlayer from "../components/MiniPlayer";
 import { COLORS } from "../constants/colors";
 
@@ -48,10 +47,6 @@ export default function MainTabs() {
               case "Library":
                 iconName = focused ? "musical-notes" : "musical-notes-outline";
                 break;
-
-              case "Rooms":
-                iconName = focused ? "people" : "people-outline";
-                break;
             }
 
             return <Ionicons name={iconName} size={26} color={color} />;
@@ -61,7 +56,6 @@ export default function MainTabs() {
         <Tab.Screen name="Home" component={HomeScreen} />
         <Tab.Screen name="Search" component={SearchScreen} />
         <Tab.Screen name="Library" component={LibraryScreen} />
-        <Tab.Screen name="Rooms" component={RoomsScreen} />
       </Tab.Navigator>
 
       <MiniPlayer />
