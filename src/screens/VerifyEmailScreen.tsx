@@ -7,48 +7,53 @@ import {
   ActivityIndicator,
   Alert,
 } from "react-native";
+
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
 
 import ScreenContainer from "../components/ScreenContainer";
 import { COLORS } from "../constants/colors";
-import {
-  auth,
-  } from "../services/firebase";
-import {
-  sendVerificationEmail,
-} from "../services/authService";
+import { auth } from "../services/firebase";
+import { sendVerificationEmail } from "../services/authService";
 
 export default function VerifyEmailScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
 
-  const email = route.params?.email ?? auth.currentUser?.email ?? "";
+  const email =
+    route.params?.email ??
+    auth.currentUser?.email ??
+    "";
 
   const [checking, setChecking] = useState(false);
   const [resending, setResending] = useState(false);
 
-  useEffect(() => {
-    const interval = setInterval(async () => {
-      const user = auth.currentUser;
+  const checkVerification = async () => {
+    const user = auth.currentUser;
 
-      if (!user) return;
+    if (!user) {
+      navigation.replace("Login");
+      return;
+    }
 
-      try {
-        await user.reload();
+    try {
+      await user.reload();
 
-        if (user.emailVerified) {
-          clearInterval(interval);
-
-          navigation.replace("Login");
-        }
-      } catch (error) {
-        console.log("Verification check failed:", error);
+      if (user.emailVerified) {
+        await user.getIdToken(true);
       }
+    } catch (error) {
+      console.log("Verification check failed:", error);
+    }
+  };
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      checkVerification();
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [navigation]);
+  }, []);
 
   const handleCheckVerification = async () => {
     const user = auth.currentUser;
@@ -56,7 +61,7 @@ export default function VerifyEmailScreen() {
     if (!user) {
       Alert.alert(
         "Session expired",
-        "Please register again or return to login."
+        "Please return to login."
       );
       navigation.replace("Login");
       return;
@@ -68,22 +73,20 @@ export default function VerifyEmailScreen() {
       await user.reload();
 
       if (user.emailVerified) {
+        await user.getIdToken(true);
+
         Alert.alert(
           "Email verified",
-          "Your email has been verified successfully!",
-          [
-            {
-              text: "Continue",
-              onPress: () => navigation.replace("Login"),
-            },
-          ]
+          "Your email has been verified. Welcome to Hayat!"
         );
-      } else {
-        Alert.alert(
-          "Not verified yet",
-          "Please open the verification email and tap the verification link."
-        );
+
+        return;
       }
+
+      Alert.alert(
+        "Not verified yet",
+        "Please open the verification email and tap the verification link."
+      );
     } catch (error: any) {
       Alert.alert(
         "Unable to check",
@@ -108,7 +111,7 @@ export default function VerifyEmailScreen() {
       if (error?.code === "auth/too-many-requests") {
         Alert.alert(
           "Please wait",
-          "Too many verification emails were requested. Please try again later."
+          "Too many verification emails were requested. Try again later."
         );
       } else {
         Alert.alert(
@@ -156,7 +159,8 @@ export default function VerifyEmailScreen() {
 
         <Text style={styles.description}>
           Open the email and tap the verification link.
-          Once verified, come back to Hayat.
+          Once verified, Hayat will automatically open
+          your Home screen.
         </Text>
 
         <TouchableOpacity
@@ -174,6 +178,7 @@ export default function VerifyEmailScreen() {
                 size={20}
                 color="#FFFFFF"
               />
+
               <Text style={styles.primaryButtonText}>
                 I've verified my email
               </Text>
@@ -196,6 +201,7 @@ export default function VerifyEmailScreen() {
                 size={19}
                 color={COLORS.primary}
               />
+
               <Text style={styles.secondaryButtonText}>
                 Resend verification email
               </Text>

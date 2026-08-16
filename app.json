@@ -28,7 +28,8 @@
       "expo-web-browser",
       "expo-audio",
       "expo-asset",
-      "expo-font"
+      "expo-font",
+      "expo-status-bar"
     ],
     "extra": {
       "projectName": "Hayat",

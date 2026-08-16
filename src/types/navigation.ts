@@ -10,5 +10,5 @@ export type RootStackParamList = {
   Playlist: {
     playlistId: string;
   };
-  Room: undefined;
+ 
 };

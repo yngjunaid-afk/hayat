@@ -18,112 +18,105 @@ import { Ionicons } from "@expo/vector-icons";
 
 import ScreenContainer from "../components/ScreenContainer";
 import { COLORS } from "../constants/colors";
-import { loginUser, googleLogin } from "../services/authService";
+import {
+  loginUser,
+  resetPassword,
+} from "../services/authService";
 
 export default function LoginScreen() {
   const navigation = useNavigation<any>();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [loadingEmailLogin, setLoadingEmailLogin] =
-    useState(false);
-  const [loadingGoogleLogin, setLoadingGoogleLogin] =
-    useState(false);
+  const [loading, setLoading] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   const handleLogin = async () => {
     const cleanEmail = email.trim();
-    const cleanPassword = password;
 
-    if (!cleanEmail || !cleanPassword) {
+    if (!cleanEmail || !password) {
       Alert.alert(
         "Missing details",
-        "Please enter both email and password."
+        "Enter your email and password."
       );
       return;
     }
 
     try {
-      setLoadingEmailLogin(true);
-
-      await loginUser(cleanEmail, cleanPassword);
-
-      Alert.alert(
-        "Success",
-        "Logged in successfully!"
-      );
+      setLoading(true);
+      await loginUser(cleanEmail, password);
     } catch (error: any) {
-      let message = "Login failed.";
-
-      if (error?.code === "auth/user-not-found") {
-        message = "No account found with this email.";
-      } else if (error?.code === "auth/wrong-password") {
-        message = "Incorrect password.";
-      } else if (error?.code === "auth/invalid-email") {
-        message = "Invalid email address.";
-      } else if (error?.code === "auth/invalid-credential") {
-        message = "Incorrect email or password.";
-      } else if (error?.code === "auth/too-many-requests") {
-        message = "Too many attempts. Try again later.";
+      if (error?.code === "auth/email-not-verified") {
+        navigation.navigate("VerifyEmail", {
+          email: cleanEmail,
+        });
+        return;
       }
 
-      Alert.alert("Login Failed", message);
+      const messages: Record<string, string> = {
+        "auth/invalid-credential":
+          "Incorrect email or password.",
+        "auth/invalid-email":
+          "Please enter a valid email address.",
+        "auth/user-not-found":
+          "No account exists with this email.",
+        "auth/too-many-requests":
+          "Too many attempts. Try again later.",
+        "auth/network-request-failed":
+          "Check your internet connection.",
+      };
+
+      Alert.alert(
+        "Login failed",
+        messages[error?.code] ??
+          error?.message ??
+          "Unable to log in."
+      );
     } finally {
-      setLoadingEmailLogin(false);
+      setLoading(false);
     }
   };
 
-  const handleGoogleLogin = async () => {
+  const handleForgotPassword = async () => {
+    const cleanEmail = email.trim();
+
+    if (!cleanEmail) {
+      Alert.alert(
+        "Enter your email",
+        "Enter your email first, then tap Forgot password."
+      );
+      return;
+    }
+
     try {
-      setLoadingGoogleLogin(true);
-
-      await googleLogin();
+      setResetting(true);
+      await resetPassword(cleanEmail);
 
       Alert.alert(
-        "Success",
-        "Google login successful!"
+        "Reset email sent",
+        "Check your email for the password reset link."
       );
     } catch (error: any) {
-      let message = "Google login failed.";
-
-      if (error?.code === "auth/popup-closed-by-user") {
-        message = "Google popup was closed.";
-      } else if (error?.code === "auth/cancelled-popup-request") {
-        message = "Google login was cancelled.";
-      } else if (error?.message) {
-        message = error.message;
-      }
-
-      Alert.alert("Google Login Failed", message);
+      Alert.alert(
+        "Reset failed",
+        error?.message ?? "Unable to send reset email."
+      );
     } finally {
-      setLoadingGoogleLogin(false);
+      setResetting(false);
     }
-  };
-
-  const handleForgotPassword = () => {
-    Alert.alert(
-      "Forgot Password",
-      "Password reset screen will be added next."
-    );
-  };
-
-  const handlePhoneLogin = () => {
-    navigation.navigate("PhoneLogin");
-  };
-
-  const handleRegister = () => {
-    navigation.navigate("Register");
   };
 
   return (
     <ScreenContainer>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={
+          Platform.OS === "ios" ? "padding" : undefined
+        }
       >
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
         >
           <View style={styles.container}>
             <Image
@@ -144,105 +137,111 @@ export default function LoginScreen() {
               <View style={styles.inputWrap}>
                 <Ionicons
                   name="mail-outline"
-                  size={18}
+                  size={19}
                   color={COLORS.secondaryText}
-                  style={styles.inputIcon}
                 />
                 <TextInput
                   placeholder="Email"
                   placeholderTextColor={COLORS.secondaryText}
-                  autoCapitalize="none"
                   keyboardType="email-address"
-                  style={styles.input}
+                  autoCapitalize="none"
+                  autoCorrect={false}
                   value={email}
                   onChangeText={setEmail}
+                  style={styles.input}
                 />
               </View>
 
               <View style={styles.inputWrap}>
                 <Ionicons
                   name="lock-closed-outline"
-                  size={18}
+                  size={19}
                   color={COLORS.secondaryText}
-                  style={styles.inputIcon}
                 />
                 <TextInput
                   placeholder="Password"
                   placeholderTextColor={COLORS.secondaryText}
                   secureTextEntry
-                  style={styles.input}
                   value={password}
                   onChangeText={setPassword}
+                  style={styles.input}
                 />
               </View>
 
               <TouchableOpacity
                 style={styles.primaryButton}
                 onPress={handleLogin}
-                disabled={loadingEmailLogin}
-                activeOpacity={0.85}
+                disabled={loading}
               >
-                {loadingEmailLogin ? (
+                {loading ? (
                   <ActivityIndicator color="#fff" />
                 ) : (
-                  <Text style={styles.primaryButtonText}>
+                  <Text style={styles.primaryText}>
                     Login
                   </Text>
                 )}
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.forgotButton}
                 onPress={handleForgotPassword}
+                disabled={resetting}
+                style={styles.forgot}
               >
                 <Text style={styles.forgotText}>
-                  Forgot password?
+                  {resetting
+                    ? "Sending..."
+                    : "Forgot password?"}
                 </Text>
               </TouchableOpacity>
 
-              <View style={styles.dividerRow}>
-                <View style={styles.dividerLine} />
-                <Text style={styles.dividerText}>or</Text>
-                <View style={styles.dividerLine} />
+              <View style={styles.divider}>
+                <View style={styles.line} />
+                <Text style={styles.orText}>or</Text>
+                <View style={styles.line} />
               </View>
 
-              {loadingGoogleLogin ? (
-                <ActivityIndicator color={COLORS.text} style={{ marginBottom: 12 }} />
-              ) : (
-                <TouchableOpacity
-                  style={styles.googleIconButton}
-                  onPress={handleGoogleLogin}
-                  disabled={loadingGoogleLogin}
-                  activeOpacity={0.85}
-                >
-                  <Ionicons
-                    name="logo-google"
-                    size={24}
-                    color={COLORS.text}
-                  />
-                </TouchableOpacity>
-              )}
+              <TouchableOpacity
+                style={styles.googleButton}
+                onPress={() =>
+                  Alert.alert(
+                    "Google Login",
+                    "Google authentication will be enabled after the Android OAuth setup."
+                  )
+                }
+              >
+                <Image
+                  source={require("../../assets/images/google.png")}
+                  style={styles.googleLogo}
+                />
+                <Text style={styles.googleText}>
+                  Continue with Google
+                </Text>
+              </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.phoneIconButton}
-                onPress={handlePhoneLogin}
-                activeOpacity={0.85}
+                style={styles.phoneButton}
+                onPress={() =>
+                  navigation.navigate("PhoneLogin")
+                }
               >
                 <Ionicons
                   name="call-outline"
-                  size={24}
+                  size={22}
                   color={COLORS.primary}
                 />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.bottomLinks}>
-              <TouchableOpacity onPress={handleRegister}>
-                <Text style={styles.registerText}>
-                  Don't have an account? Register
+                <Text style={styles.phoneText}>
+                  Continue with Phone
                 </Text>
               </TouchableOpacity>
             </View>
+
+            <TouchableOpacity
+              onPress={() => navigation.navigate("Register")}
+            >
+              <Text style={styles.registerText}>
+                Don't have an account? Register
+              </Text>
+            </TouchableOpacity>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -258,16 +257,13 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     justifyContent: "center",
-    paddingHorizontal: 24,
-    paddingTop: 20,
-    paddingBottom: 24,
+    padding: 24,
   },
 
   logo: {
     width: 280,
     height: 120,
     alignSelf: "center",
-    marginBottom: 8,
   },
 
   title: {
@@ -275,7 +271,6 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     textAlign: "center",
     color: COLORS.text,
-    marginTop: 8,
   },
 
   subtitle: {
@@ -283,7 +278,6 @@ const styles = StyleSheet.create({
     color: COLORS.secondaryText,
     marginTop: 8,
     marginBottom: 22,
-    lineHeight: 21,
   },
 
   card: {
@@ -297,16 +291,13 @@ const styles = StyleSheet.create({
   inputWrap: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 10,
     borderWidth: 1,
     borderColor: COLORS.border,
     backgroundColor: "#fff",
     borderRadius: 16,
     paddingHorizontal: 14,
     marginBottom: 14,
-  },
-
-  inputIcon: {
-    marginRight: 10,
   },
 
   input: {
@@ -316,25 +307,22 @@ const styles = StyleSheet.create({
   },
 
   primaryButton: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: 16,
+    minHeight: 54,
     borderRadius: 999,
+    backgroundColor: COLORS.primary,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 2,
-    minHeight: 54,
   },
 
-  primaryButtonText: {
+  primaryText: {
     color: "#fff",
-    fontSize: 16,
     fontWeight: "700",
+    fontSize: 16,
   },
 
-  forgotButton: {
-    alignSelf: "center",
-    marginTop: 14,
-    paddingVertical: 6,
+  forgot: {
+    alignItems: "center",
+    paddingVertical: 14,
   },
 
   forgotText: {
@@ -342,49 +330,64 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
 
-  dividerRow: {
+  divider: {
     flexDirection: "row",
     alignItems: "center",
-    marginVertical: 16,
+    marginVertical: 10,
   },
 
-  dividerLine: {
+  line: {
     flex: 1,
     height: 1,
     backgroundColor: COLORS.border,
   },
 
-  dividerText: {
+  orText: {
     marginHorizontal: 12,
     color: COLORS.secondaryText,
-    fontWeight: "700",
   },
 
-  googleIconButton: {
-    alignItems: "center",
-    justifyContent: "center",
+  googleButton: {
+    minHeight: 54,
     borderWidth: 1,
     borderColor: COLORS.border,
     backgroundColor: "#fff",
-    padding: 14,
     borderRadius: 999,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
     marginBottom: 12,
   },
 
-  phoneIconButton: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#F4E6E0",
-    padding: 14,
-    borderRadius: 999,
+  googleLogo: {
+    width: 22,
+    height: 22,
   },
 
-  bottomLinks: {
-    marginTop: 18,
+  googleText: {
+    color: COLORS.text,
+    fontWeight: "700",
+  },
+
+  phoneButton: {
+    minHeight: 54,
+    borderRadius: 999,
+    backgroundColor: "#F4E6E0",
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+
+  phoneText: {
+    color: COLORS.primary,
+    fontWeight: "700",
   },
 
   registerText: {
+    marginTop: 20,
+    textAlign: "center",
     color: COLORS.primary,
     fontWeight: "700",
   },

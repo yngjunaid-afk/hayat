@@ -1,32 +1,30 @@
 import React, { useEffect, useState } from "react";
-
 import { NavigationContainer } from "@react-navigation/native";
-
-import { onAuthStateChanged } from "firebase/auth";
+import { onIdTokenChanged, User } from "firebase/auth";
+import { setAudioModeAsync } from "expo-audio";
 
 import { auth } from "./src/services/firebase";
-
 import AuthStack from "./src/navigation/AuthStack";
-import { PlayerProvider } from "./src/context/PlayerContext";
-import { setAudioModeAsync } from "expo-audio";
 import MainStack from "./src/navigation/MainStack";
+import { PlayerProvider } from "./src/context/PlayerContext";
+
 export default function App() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(
-      auth,
-      (currentUser) => {
-        setUser(currentUser);
-        setLoading(false);
-      }
-    );
-    
+    const unsubscribe = onIdTokenChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setLoading(false);
+    });
+
     setAudioModeAsync({
       shouldPlayInBackground: true,
       playsInSilentMode: true,
-    }).catch(console.error);
+    }).catch((error) => {
+      console.log("Audio mode setup failed:", error);
+    });
+
     return unsubscribe;
   }, []);
 
@@ -34,15 +32,19 @@ export default function App() {
     return null;
   }
 
+  const isEmailPasswordUser =
+    user?.providerData?.some(
+      (provider) => provider.providerId === "password"
+    ) ?? false;
+
+  const isVerified =
+    !isEmailPasswordUser || user?.emailVerified === true;
+
   return (
     <PlayerProvider>
-
-       <NavigationContainer>
-
-        {user ? <MainStack /> : <AuthStack />}
-
-       </NavigationContainer>
-
+      <NavigationContainer>
+        {user && isVerified ? <MainStack /> : <AuthStack />}
+      </NavigationContainer>
     </PlayerProvider>
   );
 }
