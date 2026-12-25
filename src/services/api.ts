@@ -1,4 +1,4 @@
-const STREAMING_API_URL = "http://172.20.10.14:3000";
+const STREAMING_API_URL = process.env.EXPO_PUBLIC_API_URL?.trim() || "https://YOUR-BACKEND.example.com";
 
 export async function searchSongs(query: string) {
   const res = await fetch(

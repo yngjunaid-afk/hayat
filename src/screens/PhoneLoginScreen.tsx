@@ -19,6 +19,10 @@ import { Ionicons } from "@expo/vector-icons";
 import ScreenContainer from "../components/ScreenContainer";
 import { COLORS } from "../constants/colors";
 import { initRecaptcha, sendPhoneOtp } from "../services/phoneAuthService";
+import {
+  sendWhatsAppOtp,
+  verifyWhatsAppOtp,
+} from "../services/whatsappOtpService";
 
 export default function PhoneLoginScreen() {
   const navigation = useNavigation<any>();
@@ -29,12 +33,13 @@ export default function PhoneLoginScreen() {
     useState<ConfirmationResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
+  const [channel, setChannel] = useState<"whatsapp" | "sms">("whatsapp");
 
   useEffect(() => {
     initRecaptcha("recaptcha-container");
   }, []);
 
-  const handleSendCode = async () => {
+  const handleSendCode = async (via: "whatsapp" | "sms" = channel) => {
     const cleanedPhone = phoneNumber.trim();
 
     if (!cleanedPhone) {
@@ -53,13 +58,22 @@ export default function PhoneLoginScreen() {
     try {
       setLoading(true);
 
-      const result = await sendPhoneOtp(cleanedPhone);
-      setConfirmationResult(result);
+      setChannel(via);
+
+      if (via === "whatsapp") {
+        await sendWhatsAppOtp(cleanedPhone);
+        setConfirmationResult(null);
+      } else {
+        const result = await sendPhoneOtp(cleanedPhone);
+        setConfirmationResult(result);
+      }
       setCodeSent(true);
 
       Alert.alert(
         "OTP Sent",
-        "Check your phone and enter the code here."
+        via === "whatsapp"
+          ? "Check WhatsApp and enter the code here."
+          : "Check your phone and enter the code here."
       );
     } catch (error: any) {
       Alert.alert(
@@ -74,7 +88,7 @@ export default function PhoneLoginScreen() {
   const handleVerifyCode = async () => {
     const code = otp.trim();
 
-    if (!confirmationResult) {
+    if (!codeSent) {
       Alert.alert("Missing OTP", "Please send the OTP first.");
       return;
     }
@@ -87,7 +101,13 @@ export default function PhoneLoginScreen() {
     try {
       setLoading(true);
 
-      await confirmationResult.confirm(code);
+      if (channel === "whatsapp") {
+        await verifyWhatsAppOtp(phoneNumber.trim(), code);
+      } else if (confirmationResult) {
+        await confirmationResult.confirm(code);
+      } else {
+        throw new Error("Please send the OTP first.");
+      }
 
       Alert.alert("Success", "Logged in successfully!");
     } catch (error: any) {
@@ -154,11 +174,21 @@ export default function PhoneLoginScreen() {
 
               <TouchableOpacity
                 style={styles.primaryButton}
-                onPress={handleSendCode}
+                onPress={() => handleSendCode("whatsapp")}
                 disabled={loading}
               >
                 <Text style={styles.primaryButtonText}>
-                  {loading ? "Sending..." : "Send OTP"}
+                  {loading ? "Sending..." : "Send OTP on WhatsApp"}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.secondaryButton}
+                onPress={() => handleSendCode("sms")}
+                disabled={loading}
+              >
+                <Text style={styles.secondaryButtonText}>
+                  Send OTP by SMS instead
                 </Text>
               </TouchableOpacity>
 
