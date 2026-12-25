@@ -33,9 +33,7 @@
     ],
     "extra": {
       "projectName": "Hayat",
-      "EXPO_PUBLIC_CHARTS_API_URL": "http://127.0.0.1:5000",
-      "EXPO_PUBLIC_STREAMING_API_URL": "http://127.0.0.1:5000",
-      "EXPO_PUBLIC_JIOSAAVN_API_URL": "http://127.0.0.1:5000"
+      "EXPO_PUBLIC_API_URL": "https://YOUR-BACKEND.example.com"
     }
   }
 }

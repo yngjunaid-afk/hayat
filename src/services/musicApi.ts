@@ -1,5 +1,4 @@
 import Constants from "expo-constants";
-import { Platform } from "react-native";
 
 export type SongItem = {
   id: string;
@@ -35,18 +34,15 @@ function getExpoExtra(): Record<string, unknown> {
 function resolveChartsApiBaseUrls() {
   const extra = getExpoExtra();
   const candidates = [
+    process.env.EXPO_PUBLIC_API_URL?.trim(),
     process.env.EXPO_PUBLIC_CHARTS_API_URL?.trim(),
     process.env.EXPO_PUBLIC_JIOSAAVN_API_URL?.trim(),
+    typeof extra.EXPO_PUBLIC_API_URL === "string" ? extra.EXPO_PUBLIC_API_URL.trim() : "",
     typeof extra.EXPO_PUBLIC_CHARTS_API_URL === "string" ? extra.EXPO_PUBLIC_CHARTS_API_URL.trim() : "",
     typeof extra.EXPO_PUBLIC_JIOSAAVN_API_URL === "string" ? extra.EXPO_PUBLIC_JIOSAAVN_API_URL.trim() : "",
   ].filter((value): value is string => Boolean(value));
 
-  const fallbackCandidates =
-    Platform.OS === "web"
-      ? ["http://127.0.0.1:5000", "http://127.0.0.1:5055", "http://127.0.0.1:3000", "https://saavn.dev/api"]
-      : Platform.OS === "android"
-        ? ["http://10.0.2.2:5000", "http://10.0.2.2:5055", "http://10.0.2.2:3000", "https://saavn.dev/api"]
-        : ["http://172.20.10.14:5000", "http://172.20.10.14:5055", "http://172.20.10.14:3000", "https://saavn.dev/api"];
+  const fallbackCandidates: string[] = [];
 
   const seen = new Set<string>();
   const urls: string[] = [];
@@ -63,13 +59,14 @@ function resolveChartsApiBaseUrls() {
 function resolveStreamingApiBaseUrl() {
   const extra = getExpoExtra();
   const envUrl =
+    process.env.EXPO_PUBLIC_API_URL?.trim() ||
     process.env.EXPO_PUBLIC_STREAMING_API_URL?.trim() ||
     process.env.EXPO_PUBLIC_JIOSAAVN_API_URL?.trim() ||
     (typeof extra.EXPO_PUBLIC_STREAMING_API_URL === "string" ? extra.EXPO_PUBLIC_STREAMING_API_URL.trim() : "") ||
     (typeof extra.EXPO_PUBLIC_JIOSAAVN_API_URL === "string" ? extra.EXPO_PUBLIC_JIOSAAVN_API_URL.trim() : "");
 
   if (envUrl) return envUrl.replace(/\/$/, "");
-  return "http://127.0.0.1:5000";
+  return "https://YOUR-BACKEND.example.com";
 }
 
 const API_BASE_URLS = resolveChartsApiBaseUrls();
